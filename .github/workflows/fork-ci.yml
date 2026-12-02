@@ -1,0 +1,17 @@
+name: Fork focused tests
+on:
+  push:
+    branches:
+      - 'ci/**'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.4
+      - run: go vet ./rocketpool-cli/cli/ ./rocketpool-cli/node/ ./shared/services/rocketpool/
+      - run: go test -count=1 -v ./rocketpool-cli/cli/ ./shared/services/rocketpool/
