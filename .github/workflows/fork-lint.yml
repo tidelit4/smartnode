@@ -1,0 +1,22 @@
+name: Fork lint
+on:
+  push:
+    branches:
+      - 'ci/lint-*'
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.4
+      - run: test -z "$(gofmt -l rocketpool-cli/cli rocketpool-cli/node shared/services/rocketpool)"
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.14.0
+      - run: go build ./rocketpool-cli/... ./shared/...
+      - run: go test -count=1 ./rocketpool-cli/... ./shared/services/rocketpool/
