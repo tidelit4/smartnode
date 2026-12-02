@@ -1,0 +1,57 @@
+# Temporary check for the service-start-stop-names branch (not part of the PR)
+name: PR branch check
+on:
+  push:
+    branches:
+      - ci-service-start-stop-names
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.4
+      - name: gofmt on touched packages
+        run: |
+          gofmt -l rocketpool-cli/service shared/services/rocketpool | tee /tmp/gofmt.txt
+          test ! -s /tmp/gofmt.txt
+      - name: go build ./...
+        run: go build ./...
+      - name: go vet touched packages
+        run: go vet ./rocketpool-cli/service/ ./shared/services/rocketpool/
+      - name: new and related unit tests
+        run: go test -count=1 -v -run 'TestComposeArgs|TestResolveServiceNames|TestServiceLogsArgs' ./rocketpool-cli/service/ ./shared/services/rocketpool/
+      - name: full tests of touched packages
+        run: go test -count=1 ./rocketpool-cli/service/... ./shared/services/rocketpool/...
+      - name: CLI help shows the new argument
+        run: |
+          go build -o /tmp/rocketpool ./rocketpool-cli
+          /tmp/rocketpool service start --help
+          /tmp/rocketpool service stop --help
+      - name: docker compose accepts the generated commands
+        run: |
+          mkdir -p /tmp/proj
+          printf 'services:\n  grafana:\n    image: busybox\n    command: sleep 600\n  eth2:\n    image: busybox\n    command: sleep 600\n' > /tmp/proj/compose.yml
+          cd /tmp/proj
+          docker compose -p sncheck up -d --remove-orphans --quiet-pull
+          docker compose -p sncheck stop grafana
+          docker compose -p sncheck ps --status running --services | tee /tmp/running1.txt
+          test "$(cat /tmp/running1.txt)" = "eth2"
+          docker compose -p sncheck up -d --remove-orphans --quiet-pull grafana
+          docker compose -p sncheck ps --status running --services | sort | tee /tmp/running2.txt
+          test "$(tr '\n' ' ' < /tmp/running2.txt)" = "eth2 grafana "
+          docker compose -p sncheck down
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.4
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.14.0
